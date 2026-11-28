@@ -5,11 +5,12 @@ from math import cos, sin
 
 
 class Raindrops:
-    def __init__(self, lights_pos, light_control):
+    def __init__(self, lights_pos, light_control, intensity=0.10, color=(100, 100, 255)):
         self.light_control = light_control
         self.lights_pos = lights_pos
         self.drops = []
-        self.color = (100, 100, 255)
+        self.intensity = max(0.01, min(1.0, float(intensity)))
+        self.color = tuple(color)
         self.z_max = np.max(self.lights_pos[:, 2])
         self.z_min = np.min(self.lights_pos[:, 2])
         self.light_control.set_all(0, 0, 0)
@@ -37,7 +38,7 @@ class Raindrops:
                 self.light_control.set(idx, self.color[0], self.color[1], self.color[2])
 
     def step(self):
-        if random() > 0.9:
+        if random() < self.intensity:
             self.create_drop()
 
         self.update_drops()

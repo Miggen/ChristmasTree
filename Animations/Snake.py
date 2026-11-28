@@ -11,9 +11,11 @@ no_color = (0, 0, 0)
 
 
 class Snake:
-    def __init__(self, lights_pos, light_control):
+    def __init__(self, lights_pos, light_control, snake_color=snake_color, food_color=food_color):
         self.light_control = light_control
         self.lights_pos = lights_pos
+        self.snake_color = tuple(snake_color)
+        self.food_color = tuple(food_color)
         n_lights = lights_pos.shape[0]
         self.distances = distance.squareform(distance.pdist(lights_pos, 'cityblock'))
         closest = np.argsort(self.distances, axis=1)
@@ -43,13 +45,13 @@ class Snake:
         self.snake = []
         self.history = []
         self.snake.append(self.get_new_idx())
-        self.light_control.set(self.snake[0], *snake_color)
+        self.light_control.set(self.snake[0], *self.snake_color)
         self.create_food()
 
     def create_food(self):
         idx = self.get_new_idx()
         self.food = idx
-        self.light_control.set(idx, *food_color)
+        self.light_control.set(idx, *self.food_color)
 
     def get_new_idx(self):
         available_indices = list(range(0, self.lights_pos.shape[0]))
@@ -75,7 +77,7 @@ class Snake:
             self.reset()
         else:
             self.snake.insert(0, next_idx)
-            self.light_control.set(next_idx, *snake_color)
+            self.light_control.set(next_idx, *self.snake_color)
             if next_idx == self.food:
                 self.create_food()
                 self.history = []
@@ -86,9 +88,4 @@ class Snake:
 
     def step(self):
         self.move_snake()
-        elapsed_time = time.time() - self.last_time
-        remaining_time = 0.1 - elapsed_time
-        if remaining_time > 0.0:
-            time.sleep(remaining_time)
-        self.last_time = time.time()
 

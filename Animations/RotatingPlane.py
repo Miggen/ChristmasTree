@@ -3,7 +3,7 @@ import cv2
 
 
 class RotatingPlane:
-    def __init__(self, lights_pos, light_control):
+    def __init__(self, lights_pos, light_control, color_1=(127, 0, 255), color_2=(255, 255, 0)):
         self.light_control = light_control
         self.lights_pos = lights_pos
 
@@ -22,8 +22,8 @@ class RotatingPlane:
         self.plane = np.array([0.0, 0.0, 1.0, 0.0])
         self.plane[3] = np.sum(point_on_plane * self.plane[:3])
 
-        self.color_1 = (127, 0, 255)
-        self.color_2 = (255, 255, 0)
+        self.color_1 = tuple(color_1)
+        self.color_2 = tuple(color_2)
 
     def update_z(self):
         if self.increase_z:

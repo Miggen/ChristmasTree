@@ -1,4 +1,5 @@
 import argparse
+from datetime import datetime
 import http.server
 import json
 import os
@@ -16,6 +17,10 @@ from Animations.Raindrops import Raindrops
 from Animations.RotatingPlane import RotatingPlane
 from Animations.RotatingTree import RotatingTree
 from Animations.Snake import Snake
+from Animations.Twinkle import Twinkle
+from Animations.Helix import Helix
+from Animations.Aurora import Aurora
+from Animations.Fireworks import Fireworks
 
 
 HTML_PAGE = """<!DOCTYPE html>
@@ -188,36 +193,112 @@ HTML_PAGE = """<!DOCTYPE html>
           <button class="mode-btn" data-mode="plane">Rotating Plane</button>
           <button class="mode-btn" data-mode="rain">Raindrops</button>
           <button class="mode-btn" data-mode="pulses">Pulses</button>
-          <button class="mode-btn" data-mode="fire">Fire GIF</button>
+          <button class="mode-btn" data-mode="fire">Fire</button>
           <button class="mode-btn" data-mode="snake">Snake</button>
           <button class="mode-btn" data-mode="normal">Plane Normal</button>
+          <button class="mode-btn" data-mode="twinkle">Twinkle</button>
+          <button class="mode-btn" data-mode="helix">Helix</button>
+          <button class="mode-btn" data-mode="aurora">Aurora</button>
+          <button class="mode-btn" data-mode="fireworks">Fireworks</button>
+          <button class="mode-btn" data-mode="solid">Solid Color</button>
           <button class="mode-btn" data-mode="off">Lights Off</button>
         </div>
       </div>
 
-      <div class="card">
-        <h3>Solid Color</h3>
-        <label>Color
-          <input id="solidColor" type="color" value="#ffaa33" />
-          <button id="applySolidBtn" class="primary" type="button">Apply</button>
-        </label>
-      </div>
-
-      <div class="card">
+      <div id="modeOptionsCard" class="card">
         <h3>Mode Options</h3>
-        <label>Rotating Speed (deg)
-          <input id="rotSpeed" type="number" step="0.5" value="2.0" />
-        </label>
-        <label>Pulses Random Center
-          <input id="pulseRandom" type="checkbox" />
-        </label>
-        <label>Plane Normal (X, Y, Z)
-          <span style="display:flex; gap:4px;">
-            <input id="normX" type="number" step="0.1" value="1.0" style="width:52px;" />
-            <input id="normY" type="number" step="0.1" value="0.0" style="width:52px;" />
-            <input id="normZ" type="number" step="0.1" value="0.0" style="width:52px;" />
-          </span>
-        </label>
+        <div class="mode-opt" data-mode="solid">
+          <label>Color
+            <input id="solidColor" type="color" value="#ffaa33" />
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="rotating">
+          <label>Rotating Speed (deg)
+            <input id="rotSpeed" type="number" step="0.5" value="2.0" />
+          </label>
+          <label>Color 1
+            <input id="rotColor1" type="color" value="#ff0000" />
+          </label>
+          <label>Color 2
+            <input id="rotColor2" type="color" value="#00ff00" />
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="plane">
+          <label>Color 1
+            <input id="planeColor1" type="color" value="#7f00ff" />
+          </label>
+          <label>Color 2
+            <input id="planeColor2" type="color" value="#ffff00" />
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="rain">
+          <label>Drop Intensity
+            <input id="rainIntensity" type="number" min="0.02" max="0.80" step="0.02" value="0.10" />
+          </label>
+          <label>Drop Color
+            <input id="rainColor" type="color" value="#6464ff" />
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="pulses">
+          <label>Pulse Speed
+            <input id="pulseSpeed" type="number" min="0.01" max="0.30" step="0.01" value="0.05" />
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="snake">
+          <label>Snake Color
+            <input id="snakeColor" type="color" value="#ffffff" />
+          </label>
+          <label>Food Color
+            <input id="foodColor" type="color" value="#ff0000" />
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="normal">
+          <label>Plane Normal (X, Y, Z)
+            <span style="display:flex; gap:4px;">
+              <input id="normX" type="number" step="0.1" value="1.0" style="width:52px;" />
+              <input id="normY" type="number" step="0.1" value="0.0" style="width:52px;" />
+              <input id="normZ" type="number" step="0.1" value="0.0" style="width:52px;" />
+            </span>
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="twinkle">
+          <label>Sparkle Density
+            <input id="twinkleDensity" type="number" min="0.02" max="0.50" step="0.02" value="0.08" />
+          </label>
+          <label>Base Color
+            <input id="twinkleBase" type="color" value="#190c03" />
+          </label>
+          <label>Sparkle Color
+            <input id="twinkleSparkle" type="color" value="#ffdc8c" />
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="helix">
+          <label>Helix Speed (deg)
+            <input id="helixSpeed" type="number" step="0.5" value="4.0" />
+          </label>
+          <label>Ribbon Turns
+            <input id="helixTurns" type="number" min="1" max="10" step="0.5" value="3.0" />
+          </label>
+          <label>Color 1
+            <input id="helixColor1" type="color" value="#ff1414" />
+          </label>
+          <label>Color 2
+            <input id="helixColor2" type="color" value="#fff0dc" />
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="aurora">
+          <label>Wave Speed
+            <input id="auroraSpeed" type="number" min="0.01" max="0.40" step="0.01" value="0.08" />
+          </label>
+        </div>
+        <div class="mode-opt" data-mode="fireworks">
+          <label>Random Colors
+            <input id="fwRandom" type="checkbox" checked />
+          </label>
+          <label>Burst Color
+            <input id="fwColor" type="color" value="#ffb432" />
+          </label>
+        </div>
       </div>
 
       <div class="card">
@@ -226,6 +307,37 @@ HTML_PAGE = """<!DOCTYPE html>
         <input id="brightnessSlider" type="range" min="0.05" max="1.0" step="0.05" value="1.0" />
         <label>Frame Delay <span id="delayVal">100 ms</span></label>
         <input id="delaySlider" type="range" min="20" max="300" step="10" value="100" />
+      </div>
+
+      <div class="card">
+        <h3>Schedule / Timer</h3>
+        <label>Enable Timer
+          <input id="schedEnabled" type="checkbox" />
+        </label>
+        <label>Start Time
+          <input id="schedStart" type="time" value="18:00" style="background:#141414;color:#fff;border:1px solid #444;border-radius:4px;padding:4px 6px;" />
+        </label>
+        <label>End Time
+          <input id="schedEnd" type="time" value="21:00" style="background:#141414;color:#fff;border:1px solid #444;border-radius:4px;padding:4px 6px;" />
+        </label>
+        <label>Animation
+          <select id="schedMode" style="background:#141414;color:#fff;border:1px solid #444;border-radius:4px;padding:4px 6px;">
+            <option value="rotating">Rotating Tree</option>
+            <option value="plane">Rotating Plane</option>
+            <option value="rain">Raindrops</option>
+            <option value="pulses">Pulses</option>
+            <option value="fire">Fire</option>
+            <option value="snake">Snake</option>
+            <option value="normal">Plane Normal</option>
+            <option value="twinkle">Twinkle</option>
+            <option value="helix">Helix</option>
+            <option value="aurora">Aurora</option>
+            <option value="fireworks">Fireworks</option>
+            <option value="solid">Solid Color</option>
+          </select>
+        </label>
+        <button id="saveSchedBtn" class="primary" type="button">Save Schedule</button>
+        <div id="schedStatus" class="muted">Timer disabled</div>
       </div>
 
       <div id="statusBox" class="status-box muted">Connected</div>
@@ -374,17 +486,60 @@ HTML_PAGE = """<!DOCTYPE html>
         b.classList.toggle("active", b.dataset.mode === activeMode);
       });
       document.getElementById("activeModeLabel").textContent = `Mode: ${activeMode}`;
+
+      let hasOptions = false;
+      document.querySelectorAll(".mode-opt").forEach((el) => {
+        const match = el.dataset.mode === activeMode;
+        el.style.display = match ? "flex" : "none";
+        el.style.flexDirection = "column";
+        el.style.gap = "8px";
+        if (match) hasOptions = true;
+      });
+      document.getElementById("modeOptionsCard").style.display = hasOptions ? "flex" : "none";
+    }
+
+    function hexToRgb(hex) {
+      return [
+        parseInt(hex.slice(1, 3), 16),
+        parseInt(hex.slice(3, 5), 16),
+        parseInt(hex.slice(5, 7), 16),
+      ];
     }
 
     async function setMode(mode, extra = {}) {
       const args = {
+        color: hexToRgb(document.getElementById("solidColor").value),
         speed_deg: parseFloat(document.getElementById("rotSpeed").value || 2.0),
-        pulse_random: document.getElementById("pulseRandom").checked,
+        rot_colors: [
+          hexToRgb(document.getElementById("rotColor1").value),
+          hexToRgb(document.getElementById("rotColor2").value),
+        ],
+        plane_colors: [
+          hexToRgb(document.getElementById("planeColor1").value),
+          hexToRgb(document.getElementById("planeColor2").value),
+        ],
+        rain_intensity: parseFloat(document.getElementById("rainIntensity").value || 0.10),
+        rain_color: hexToRgb(document.getElementById("rainColor").value),
+        pulse_speed: parseFloat(document.getElementById("pulseSpeed").value || 0.05),
+        snake_color: hexToRgb(document.getElementById("snakeColor").value),
+        food_color: hexToRgb(document.getElementById("foodColor").value),
         normal: [
           parseFloat(document.getElementById("normX").value || 1.0),
           parseFloat(document.getElementById("normY").value || 0.0),
           parseFloat(document.getElementById("normZ").value || 0.0),
         ],
+        twinkle_density: parseFloat(document.getElementById("twinkleDensity").value || 0.08),
+        twinkle_base: hexToRgb(document.getElementById("twinkleBase").value),
+        twinkle_sparkle: hexToRgb(document.getElementById("twinkleSparkle").value),
+        helix_speed_deg: parseFloat(document.getElementById("helixSpeed").value || 4.0),
+        helix_turns: parseFloat(document.getElementById("helixTurns").value || 3.0),
+        helix_colors: [
+          hexToRgb(document.getElementById("helixColor1").value),
+          hexToRgb(document.getElementById("helixColor2").value),
+        ],
+        aurora_speed: parseFloat(document.getElementById("auroraSpeed").value || 0.08),
+        fw_random: document.getElementById("fwRandom").checked,
+        fw_color: hexToRgb(document.getElementById("fwColor").value),
         ...extra,
       };
       const res = await fetch("/api/mode", {
@@ -406,12 +561,8 @@ HTML_PAGE = """<!DOCTYPE html>
       btn.addEventListener("click", () => setMode(btn.dataset.mode));
     });
 
-    document.getElementById("applySolidBtn").addEventListener("click", () => {
-      const hex = document.getElementById("solidColor").value;
-      const r = parseInt(hex.slice(1, 3), 16);
-      const g = parseInt(hex.slice(3, 5), 16);
-      const b = parseInt(hex.slice(5, 7), 16);
-      setMode("solid", { color: [r, g, b] });
+    document.querySelectorAll(".mode-opt input").forEach((inp) => {
+      inp.addEventListener("change", () => setMode(activeMode));
     });
 
     document.getElementById("brightnessSlider").addEventListener("input", async (e) => {
@@ -445,12 +596,50 @@ HTML_PAGE = """<!DOCTYPE html>
           updateActiveButtons();
         }
         draw3D();
+      } catch (_err) {
+      } finally {
+        const isIdle = activeMode === "off";
+        setTimeout(pollState, isIdle ? 1500 : 120);
+      }
+    }
+
+    async function loadSchedule() {
+      try {
+        const res = await fetch("/api/schedule");
+        if (!res.ok) return;
+        const sc = await res.json();
+        document.getElementById("schedEnabled").checked = !!sc.enabled;
+        document.getElementById("schedStart").value = sc.start_time || "18:00";
+        document.getElementById("schedEnd").value = sc.end_time || "21:00";
+        document.getElementById("schedMode").value = sc.mode || "rotating";
+        document.getElementById("schedStatus").textContent = sc.enabled
+          ? `Active: ${sc.start_time} - ${sc.end_time} (${sc.mode})`
+          : "Timer disabled";
       } catch (_err) {}
     }
 
+    document.getElementById("saveSchedBtn").addEventListener("click", async () => {
+      const payload = {
+        enabled: document.getElementById("schedEnabled").checked,
+        start_time: document.getElementById("schedStart").value || "18:00",
+        end_time: document.getElementById("schedEnd").value || "21:00",
+        mode: document.getElementById("schedMode").value || "rotating",
+      };
+      const res = await fetch("/api/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        await loadSchedule();
+        await pollState();
+      }
+    });
+
     updateActiveButtons();
     draw3D();
-    setInterval(pollState, 120);
+    loadSchedule();
+    pollState();
   </script>
 </body>
 </html>
@@ -458,25 +647,109 @@ HTML_PAGE = """<!DOCTYPE html>
 
 
 class TreeController:
-    def __init__(self, lights_pos, light_control: Lights.Lights, initial_mode="rotating"):
+    def __init__(
+        self,
+        lights_pos,
+        light_control: Lights.Lights,
+        initial_mode="rotating",
+        schedule_path: Path = None,
+    ):
         self.lights_pos = lights_pos
         self.light_control = light_control
         self.lock = threading.Lock()
+        self.wake_event = threading.Event()
         self.update_time = 0.1
         self.mode = initial_mode
         self.algo = None
-        self.set_mode(initial_mode)
+        self.schedule_path = Path(schedule_path) if schedule_path else None
+        self.schedule = {
+            "enabled": False,
+            "start_time": "18:00",
+            "end_time": "21:00",
+            "mode": "rotating",
+        }
+        self._last_in_window = None
+        self._load_schedule()
+        if self.schedule["enabled"]:
+            in_win = self._is_in_window()
+            self._last_in_window = in_win
+            self.set_mode(self.schedule["mode"] if in_win else "off")
+        else:
+            self.set_mode(initial_mode)
+
+    def _load_schedule(self):
+        if self.schedule_path and self.schedule_path.exists():
+            try:
+                data = json.loads(self.schedule_path.read_text(encoding="utf-8"))
+                self.schedule.update(data)
+            except Exception:
+                pass
+
+    def _save_schedule(self):
+        if self.schedule_path:
+            self.schedule_path.write_text(
+                json.dumps(self.schedule, indent=2), encoding="utf-8"
+            )
+
+    @staticmethod
+    def _parse_hhmm(hhmm: str):
+        h, m = hhmm.split(":")
+        return int(h) * 60 + int(m)
+
+    def _is_in_window(self, now_dt=None):
+        now_dt = now_dt or datetime.now()
+        now_min = now_dt.hour * 60 + now_dt.minute
+        start_min = self._parse_hhmm(self.schedule["start_time"])
+        end_min = self._parse_hhmm(self.schedule["end_time"])
+        if start_min <= end_min:
+            return start_min <= now_min < end_min
+        return now_min >= start_min or now_min < end_min
+
+    def set_schedule(self, enabled: bool, start_time: str, end_time: str, mode: str):
+        self.schedule = {
+            "enabled": bool(enabled),
+            "start_time": start_time,
+            "end_time": end_time,
+            "mode": mode,
+        }
+        self._save_schedule()
+        if self.schedule["enabled"]:
+            in_win = self._is_in_window()
+            self._last_in_window = in_win
+            self.set_mode(self.schedule["mode"] if in_win else "off")
+        else:
+            self._last_in_window = None
+
+    def check_schedule(self):
+        if not self.schedule["enabled"]:
+            return
+        in_win = self._is_in_window()
+        if in_win != self._last_in_window:
+            self._last_in_window = in_win
+            self.set_mode(self.schedule["mode"] if in_win else "off")
 
     def _build_algo(self, mode, params):
         if mode in ("off", "solid"):
             return None
         if mode == "plane":
-            return RotatingPlane(self.lights_pos, self.light_control)
+            colors = params.get("plane_colors", [(127, 0, 255), (255, 255, 0)])
+            return RotatingPlane(
+                self.lights_pos, self.light_control, color_1=colors[0], color_2=colors[1]
+            )
         if mode == "rain":
-            return Raindrops(self.lights_pos, self.light_control)
+            return Raindrops(
+                self.lights_pos,
+                self.light_control,
+                intensity=params.get("rain_intensity", 0.10),
+                color=params.get("rain_color", (100, 100, 255)),
+            )
         if mode == "pulses":
-            random_center = ["1"] if params.get("pulse_random") else []
-            return Pulses(self.lights_pos, self.light_control, random_center)
+            return Pulses(
+                self.lights_pos,
+                self.light_control,
+                position_based_center=False,
+                step_length=params.get("pulse_speed", 0.05),
+            )
         if mode == "fire":
             dir_path = os.path.dirname(os.path.realpath(__file__))
             return GifVisualizer(
@@ -486,13 +759,51 @@ class TreeController:
                 [1.0, 0.5, 0.5],
             )
         if mode == "snake":
-            return Snake(self.lights_pos, self.light_control)
+            return Snake(
+                self.lights_pos,
+                self.light_control,
+                snake_color=params.get("snake_color", (255, 255, 255)),
+                food_color=params.get("food_color", (255, 0, 0)),
+            )
         if mode == "normal":
             normal = params.get("normal", [1.0, 0.0, 0.0])
             return PlaneNormal(self.lights_pos, self.light_control, normal)
         if mode == "rotating":
             speed = params.get("speed_deg", 2.0)
-            return RotatingTree(self.lights_pos, self.light_control, [speed])
+            colors = params.get("rot_colors")
+            return RotatingTree(self.lights_pos, self.light_control, [speed], colors=colors)
+        if mode == "twinkle":
+            return Twinkle(
+                self.lights_pos,
+                self.light_control,
+                density=params.get("twinkle_density", 0.08),
+                base_color=params.get("twinkle_base", (25, 12, 3)),
+                sparkle_color=params.get("twinkle_sparkle", (255, 220, 140)),
+            )
+        if mode == "helix":
+            speed = params.get("helix_speed_deg", 4.0)
+            colors = params.get("helix_colors", [(255, 20, 20), (255, 240, 220)])
+            return Helix(
+                self.lights_pos,
+                self.light_control,
+                [speed],
+                turns=params.get("helix_turns", 3.0),
+                color_1=colors[0],
+                color_2=colors[1],
+            )
+        if mode == "aurora":
+            return Aurora(
+                self.lights_pos,
+                self.light_control,
+                speed=params.get("aurora_speed", 0.08),
+            )
+        if mode == "fireworks":
+            return Fireworks(
+                self.lights_pos,
+                self.light_control,
+                random_color=params.get("fw_random", True),
+                burst_color=params.get("fw_color", (255, 180, 50)),
+            )
         raise ValueError(f"Unknown mode: {mode}")
 
     def set_mode(self, mode, params=None):
@@ -506,6 +817,7 @@ class TreeController:
             elif mode == "solid":
                 c = params.get("color", [255, 170, 50])
                 self.light_control.set_all(int(c[0]), int(c[1]), int(c[2]))
+        self.wake_event.set()
 
     def set_settings(self, brightness=None, update_time=None):
         with self.lock:
@@ -523,13 +835,27 @@ class TreeController:
             ]
 
     def run_loop(self, stop_event):
+        last_sched_check = 0.0
         while not stop_event.is_set():
+            now_mono = time.monotonic()
+            if now_mono - last_sched_check >= 5.0:
+                last_sched_check = now_mono
+                self.check_schedule()
+
             start_time = time.perf_counter()
             with self.lock:
-                if self.algo is not None:
-                    self.algo.step()
+                algo = self.algo
+                if algo is not None:
+                    algo.step()
                     self.light_control.update()
                 delay = self.update_time
+
+            if algo is None:
+                # Idle in off/solid mode until mode changes, schedule ticks, or server stops
+                self.wake_event.wait(timeout=5.0)
+                self.wake_event.clear()
+                continue
+
             elapsed = time.perf_counter() - start_time
             wait_time = delay - elapsed
             if wait_time > 0:
@@ -571,6 +897,8 @@ def make_handler(controller: TreeController, initial_mode: str):
                         "colors": controller.get_colors(),
                     }
                 )
+            elif self.path == "/api/schedule":
+                self._send_json(controller.schedule)
             else:
                 self.send_error(404)
 
@@ -587,6 +915,14 @@ def make_handler(controller: TreeController, initial_mode: str):
                         update_time=body.get("update_time"),
                     )
                     self._send_json({"ok": True})
+                elif self.path == "/api/schedule":
+                    controller.set_schedule(
+                        enabled=bool(body.get("enabled", False)),
+                        start_time=str(body.get("start_time", "18:00")),
+                        end_time=str(body.get("end_time", "21:00")),
+                        mode=str(body.get("mode", "rotating")),
+                    )
+                    self._send_json(controller.schedule)
                 else:
                     self.send_error(404)
             except Exception as e:
@@ -622,7 +958,12 @@ def main():
         lights_pos = pickle.load(f)
 
     light_control = Lights.Lights(num_lights=len(lights_pos))
-    controller = TreeController(lights_pos, light_control, initial_mode=args.mode)
+    controller = TreeController(
+        lights_pos,
+        light_control,
+        initial_mode=args.mode,
+        schedule_path=args.data_dir / "schedule.json",
+    )
 
     stop_event = threading.Event()
     anim_thread = threading.Thread(
@@ -640,6 +981,7 @@ def main():
         print("\nStopping LightTree GUI...")
     finally:
         stop_event.set()
+        controller.wake_event.set()
         server.shutdown()
         server.server_close()
         light_control.close()

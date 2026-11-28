@@ -13,6 +13,10 @@ from Animations.GifVisualizer import GifVisualizer
 from Animations.Snake import Snake
 from Animations.PlaneNormal import PlaneNormal
 from Animations.RotatingTree import RotatingTree
+from Animations.Twinkle import Twinkle
+from Animations.Helix import Helix
+from Animations.Aurora import Aurora
+from Animations.Fireworks import Fireworks
 import time
 
 
@@ -25,6 +29,10 @@ input_cmds = [
     "snake",
     "normal",
     "rotating",
+    "twinkle",
+    "helix",
+    "aurora",
+    "fireworks",
 ]
 
 
@@ -70,6 +78,14 @@ def select_algo(mode, mode_args, lights_pos, light_control, prev_algo):
         algo = PlaneNormal(lights_pos, light_control, mode_args)
     elif mode == input_cmds[7]:
         algo = RotatingTree(lights_pos, light_control, mode_args)
+    elif mode == input_cmds[8]:
+        algo = Twinkle(lights_pos, light_control)
+    elif mode == input_cmds[9]:
+        algo = Helix(lights_pos, light_control, mode_args)
+    elif mode == input_cmds[10]:
+        algo = Aurora(lights_pos, light_control)
+    elif mode == input_cmds[11]:
+        algo = Fireworks(lights_pos, light_control)
     else:
         if not mode == "help":
             print(f'Unknown command {mode}')

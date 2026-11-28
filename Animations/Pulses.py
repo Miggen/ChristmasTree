@@ -4,7 +4,7 @@ from math import cos, sin
 
 
 class Pulses:
-    def __init__(self, lights_pos, light_control, position_based_center):
+    def __init__(self, lights_pos, light_control, position_based_center=False, step_length=0.05):
         self.light_control = light_control
         self.lights_pos = lights_pos
         self.pos_min = np.min(self.lights_pos, axis=0)
@@ -13,7 +13,7 @@ class Pulses:
         self.max_radius = np.max(np.abs(lights_pos - self.center))
         self.radius = 1000.0
         self.color = [0, 0, 0]
-        self.step_length = 0.05
+        self.step_length = float(step_length)
         self.position_based_center = bool(position_based_center)
 
     def update_pulse(self):

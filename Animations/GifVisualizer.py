@@ -60,12 +60,11 @@ class GifVisualizer:
 
     def update_lights(self):
         image = self.images[self.current_frame]
-        for i, px in enumerate(self.yz_proj):
-            rgb = image[int(px[1]), int(px[0])]
-            rgb = np.array(rgb[:3], dtype=float)
-            rgb *= self.color_scale
-            rgb = rgb.astype(int)
-            self.light_control.set(i, rgb[0], rgb[1], rgb[2])
+        ys = np.clip(self.yz_proj[:, 1].astype(int), 0, image.shape[0] - 1)
+        xs = np.clip(self.yz_proj[:, 0].astype(int), 0, image.shape[1] - 1)
+        colors = (image[ys, xs, :3].astype(np.float32) * self.color_scale).clip(0, 255).astype(int)
+        for i in range(len(colors)):
+            self.light_control.set(i, colors[i, 0], colors[i, 1], colors[i, 2])
 
     def step(self):
         self.update_image()
