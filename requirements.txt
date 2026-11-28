@@ -1,0 +1,10 @@
+numpy
+scipy
+opencv-python
+matplotlib
+imageio
+PyYAML
+adafruit-circuitpython-neopixel
+rpi_ws281x
+RPi.GPIO
+gpiod

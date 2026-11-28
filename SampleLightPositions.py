@@ -22,9 +22,9 @@ def parse_arguments():
 
 def save_image(camera, output_dir, filename):
     sleep(1.0)
-    rgb = camera.get_rgb()
+    frame = camera.get_frame()
     sample_file = output_dir / filename
-    cv2.imwrite(str(sample_file), rgb)
+    cv2.imwrite(str(sample_file), frame)
 
 
 def collect_samples(camera, lights, output_dir):
@@ -83,8 +83,8 @@ def main():
     lights.set_all(255, 255, 255)
     camera = Camera(manual_exposure=True)
     while True:
-        rgb = camera.get_rgb()
-        display_img = cv2.resize(rgb, (800, 540))
+        frame = camera.get_frame()
+        display_img = cv2.resize(frame, (800, 540))
         cv2.imshow("preview", display_img)
         key = cv2.waitKey(20)
         if key == 27: # exit on ESC

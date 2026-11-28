@@ -1,128 +1,158 @@
-import cv2
-import time
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
 import subprocess
+import time
+import cv2
+import numpy as np
+
 
 class Camera:
-    def __init__(self, manual_exposure=False, device_index=0):
+    def __init__(
+        self,
+        manual_exposure=False,
+        device_index=0,
+        width=1920,
+        height=1080,
+        fps=None,
+        buffer_size=1,
+        warmup_frames=20,
+        warmup_delay=0.1,
+    ):
         self.device_index = device_index
         self.stream = cv2.VideoCapture(device_index)
-        
-        # 1. Force MJPG to ensure high bandwidth for 1080p
+
+        # Force MJPG to ensure high bandwidth for 1080p
         self.stream.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-        
-        # 2. Set High Resolution
-        self.stream.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
-        self.stream.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
-        
+        self.stream.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+        self.stream.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+        if fps is not None:
+            self.stream.set(cv2.CAP_PROP_FPS, fps)
+        if buffer_size is not None:
+            self.stream.set(cv2.CAP_PROP_BUFFERSIZE, buffer_size)
+
         if not self.stream.isOpened():
-            raise Exception("Unable to connect to camera")
+            raise RuntimeError(f"Unable to connect to camera /dev/video{device_index}")
 
-        # 3. Warm-up: Read a few frames to let auto-exposure find the room level
-        print("Warming up camera for 2 seconds...")
-        for _ in range(20):
-            self.stream.read()
-            time.sleep(0.1)
+        # Warm-up: read frames so auto-exposure settles to room level
+        if warmup_frames > 0:
+            print(f"Warming up camera ({warmup_frames} frames)...")
+            for _ in range(warmup_frames):
+                self.stream.read()
+                if warmup_delay > 0:
+                    time.sleep(warmup_delay)
 
-        # 4. Apply Exposure Settings
         if manual_exposure:
-            self._lock_camera_controls()
-        
-        # Get dimensions
-        self.width = self.stream.get(cv2.CAP_PROP_FRAME_WIDTH)
-        self.height = self.stream.get(cv2.CAP_PROP_FRAME_HEIGHT)
-        print(f"Camera initialized at {int(self.width)}x{int(self.height)}")
+            self.lock_controls()
 
-    def _lock_camera_controls(self):
-        """Uses v4l2-ctl to strictly disable auto-adjustments."""
-        try:
-            # Disable Auto Exposure (1=Manual, 3=Auto)
-            subprocess.run(f"v4l2-ctl -d /dev/video{self.device_index} -c exposure_auto=1", shell=True)
-            # Disable Auto White Balance (0=Off, 1=On)
-            subprocess.run(f"v4l2-ctl -d /dev/video{self.device_index} -c white_balance_automatic=0", shell=True)
-            print("  -> Camera exposure and white balance LOCKED.")
-        except Exception as e:
-            print(f"  -> Warning: Failed to lock controls: {e}")
+        self.width = int(self.stream.get(cv2.CAP_PROP_FRAME_WIDTH))
+        self.height = int(self.stream.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        print(f"Camera initialized at {self.width}x{self.height}")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.release()
 
     def __del__(self):
-        if self.stream.isOpened():
+        self.release()
+
+    def release(self):
+        if hasattr(self, "stream") and self.stream.isOpened():
             self.stream.release()
 
-    def get_frame(self):
-        """Captures the latest frame. Flushes buffer to ensure freshness."""
-        status = False
-        frame = None
-        # Loop to clear the internal buffer so we get the *current* reality
-        for _ in range(5):
-            status, frame = self.stream.read()
+    def _set_v4l2_control(self, name, value):
+        result = subprocess.run(
+            ["v4l2-ctl", "-d", f"/dev/video{self.device_index}", "-c", f"{name}={value}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return result.returncode == 0
 
+    def lock_controls(self, lock_focus=True):
+        """Locks exposure, white balance, and optionally focus via v4l2-ctl."""
+        exp_locked = self._set_v4l2_control("auto_exposure", 1) or self._set_v4l2_control(
+            "exposure_auto", 1
+        )
+        wb_locked = self._set_v4l2_control("white_balance_automatic", 0)
+        focus_locked = (
+            self._set_v4l2_control("focus_automatic_continuous", 0) if lock_focus else False
+        )
+        print(
+            f"Camera controls locked (exposure={exp_locked}, "
+            f"white_balance={wb_locked}, focus={focus_locked})."
+        )
+
+    def set_exposure(self, value):
+        """Sets absolute exposure time (requires manual exposure mode)."""
+        return self._set_v4l2_control("exposure_time_absolute", int(value))
+
+    def set_gain(self, value):
+        """Sets camera gain."""
+        return self._set_v4l2_control("gain", int(value))
+
+    def get_frame(self, flush=2):
+        """Captures the latest BGR frame. Flushes buffered frames via grab()."""
+        for _ in range(flush):
+            if not self.stream.grab():
+                return None
+
+        status, frame = self.stream.read()
         if status:
             return frame
         return None
 
-    def get_rgb(self):
-        """Returns frame in RGB for Matplotlib."""
-        frame = self.get_frame()
+    def get_rgb(self, flush=2):
+        """Captures the latest frame in RGB."""
+        frame = self.get_frame(flush=flush)
         if frame is not None:
             return cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         return None
 
     def get_brightness(self, frame_rgb):
-        """Calculates average brightness (0-255)."""
-        # Convert RGB back to Gray for calculation (or calculate on BGR)
+        """Calculates average brightness (0-255) from an RGB frame."""
         gray = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2GRAY)
-        return np.mean(gray)
+        return float(np.mean(gray))
+
 
 if __name__ == "__main__":
-    # Initialize Camera with lock enabled
+    import matplotlib.animation as animation
+    import matplotlib.pyplot as plt
+
     camera = Camera(manual_exposure=True, device_index=0)
-    
-    # Capture Baseline
     initial_image = camera.get_rgb()
     baseline_brightness = camera.get_brightness(initial_image)
     print(f"Baseline Brightness established: {baseline_brightness:.2f}")
 
-    # Setup Matplotlib
     fig, ax = plt.subplots()
     img = ax.imshow(initial_image)
     ax.set_title(f"Status: Stable (Base: {baseline_brightness:.1f})")
-    
-    # Hide axis ticks for cleaner view
-    ax.axis('off')
+    ax.axis("off")
 
-    THRESHOLD = 20.0 # Adjust this sensitivity as needed
+    THRESHOLD = 20.0
 
-    def _update_image(frame_idx):
-        # 1. Get new image
+    def _update_image(_frame_idx):
         image = camera.get_rgb()
         if image is None:
             return [img]
 
-        # 2. Update the display
         img.set_array(image)
-        
-        # 3. Calculate Change
         curr_brightness = camera.get_brightness(image)
         diff = curr_brightness - baseline_brightness
-        
-        # 4. Determine Status
+
         status_text = "Stable"
         color = "black"
-        
         if diff > THRESHOLD:
             status_text = "LIGHTS ON DETECTED"
             color = "red"
         elif diff < -THRESHOLD:
             status_text = "LIGHTS OFF DETECTED"
             color = "blue"
-            
-        # 5. Update Title with status
-        ax.set_title(f"Status: {status_text}\nBright: {curr_brightness:.1f} (Diff: {diff:+.1f})", color=color)
 
+        ax.set_title(
+            f"Status: {status_text}\nBright: {curr_brightness:.1f} (Diff: {diff:+.1f})",
+            color=color,
+        )
         return [img, ax.title]
 
-    # Interval is in milliseconds. 1000ms = 1 update per second.
     ani = animation.FuncAnimation(fig, _update_image, interval=1000, blit=False)
     plt.show()
