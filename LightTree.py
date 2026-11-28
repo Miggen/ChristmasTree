@@ -63,7 +63,7 @@ def select_algo(mode, mode_args, lights_pos, light_control, prev_algo):
     elif mode == input_cmds[4]:
         dir_path = os.path.dirname(os.path.realpath(__file__))
         algo = GifVisualizer(lights_pos, light_control,
-                f'{dir_path}/Animated_fire_by_nevit.gif', [1.0, 0.5, 0.5])
+                f'{dir_path}/Animations/Animated_fire_by_nevit.gif', [1.0, 0.5, 0.5])
     elif mode == input_cmds[5]:
         algo = Snake(lights_pos, light_control)
     elif mode == input_cmds[6]:
@@ -90,7 +90,7 @@ def main():
         raise Exception('Data directory is empty')
 
     lights_pos = load_light_positions(args)
-    light_control = Lights.Lights()
+    light_control = Lights.Lights(num_lights=len(lights_pos))
 
     algo = select_algo(args.mode, [], lights_pos, light_control, None)
 
