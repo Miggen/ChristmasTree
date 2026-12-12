@@ -27,6 +27,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ChristmasTree Light Control</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -163,6 +164,21 @@ HTML_PAGE = """<!DOCTYPE html>
       border-radius: 6px;
       background: #181818;
       border: 1px solid #333;
+    }
+    canvas#tree3d { touch-action: none; }
+    @media (max-width: 820px) {
+      body { height: auto; min-height: 100vh; }
+      header { flex-wrap: wrap; gap: 6px; padding: 10px 14px; }
+      main { flex-direction: column; overflow: visible; }
+      .viewer-wrap { height: 42vh; min-height: 260px; flex: none; }
+      .sidebar {
+        width: 100%;
+        border-left: none;
+        border-top: 1px solid #333;
+        overflow-y: visible;
+      }
+      button.mode-btn, button.primary, button.secondary { min-height: 40px; }
+      input[type="number"], select { font-size: 16px; min-height: 36px; }
     }
   </style>
 </head>
@@ -385,6 +401,42 @@ HTML_PAGE = """<!DOCTYPE html>
       camZoom = Math.max(30, Math.min(1500, camZoom * (e.deltaY > 0 ? 0.9 : 1.1)));
       draw3D();
     }, { passive: false });
+
+    let pinchDist = null;
+    canvas.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 1) {
+        dragging = true;
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+        pinchDist = null;
+      } else if (e.touches.length === 2) {
+        dragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchDist = Math.hypot(dx, dy);
+      }
+    }, { passive: false });
+    canvas.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1 && dragging) {
+        const cx = e.touches[0].clientX, cy = e.touches[0].clientY;
+        camYaw += (cx - lastX) * 0.01;
+        camPitch = Math.max(-1.45, Math.min(1.45, camPitch + (cy - lastY) * 0.01));
+        lastX = cx;
+        lastY = cy;
+        draw3D();
+      } else if (e.touches.length === 2 && pinchDist !== null) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        if (pinchDist > 0) {
+          camZoom = Math.max(30, Math.min(1500, camZoom * (dist / pinchDist)));
+        }
+        pinchDist = dist;
+        draw3D();
+      }
+    }, { passive: false });
+    canvas.addEventListener("touchend", () => { dragging = false; pinchDist = null; });
 
     document.getElementById("toggleWireBtn").addEventListener("click", (e) => {
       showWire = !showWire;

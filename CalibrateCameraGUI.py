@@ -30,6 +30,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ChristmasTree Camera Calibration</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -271,6 +272,25 @@ HTML_PAGE = """<!DOCTYPE html>
       text-align: left;
       padding: 5px 8px;
       border-bottom: 1px solid #2b2b2b;
+    }
+    @media (max-width: 820px) {
+      body { height: auto; min-height: 100vh; }
+      header { flex-wrap: wrap; gap: 8px; padding: 10px 14px; }
+      main { overflow: visible; }
+      .capture-layout { flex-direction: column; height: auto; }
+      .viewer-wrap { height: 38vh; min-height: 220px; flex: none; }
+      .viewer-inner img { max-height: 38vh; }
+      .sidebar {
+        width: 100%;
+        border-left: none;
+        border-top: 1px solid #333;
+        overflow-y: visible;
+      }
+      .optimize-layout { grid-template-columns: 1fr; height: auto; overflow: visible; }
+      .images-pane, .results-pane { overflow-y: visible; }
+      .results-pane { border-left: none; border-top: 1px solid #333; }
+      button.primary, button.secondary, .tab-btn { min-height: 40px; }
+      input[type="number"] { font-size: 16px; min-height: 36px; }
     }
   </style>
 </head>
