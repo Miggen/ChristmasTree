@@ -55,46 +55,108 @@ def rotation_matrix_from_euler(roll, pitch, yaw):
     return R
 
 
+def _triangulate_valid(poseA, poseB, uA, uB, max_reproj=0.05):
+    """Triangulates 2D normalized points and returns (p3d, ok) after cheirality & reproj checks."""
+    p4 = cv2.triangulatePoints(
+        np.hstack(poseA), np.hstack(poseB), uA.reshape(2, 1), uB.reshape(2, 1)
+    )
+    if abs(p4[3, 0]) < 1e-8:
+        return None, False
+    p3 = p4[:3, 0] / p4[3, 0]
+    for (R, t), uv in ((poseA, uA), (poseB, uB)):
+        pc = R @ p3 + t.ravel()
+        if pc[2] <= 1e-4:
+            return None, False
+        proj = pc[:2] / pc[2]
+        if np.linalg.norm(proj - uv) > max_reproj:
+            return None, False
+    return p3, True
+
+
 def _auto_initialize_sfm(cam_obs, num_lights):
-    """Estimates initial camera poses and 3D points via incremental SfM (no pose input needed)."""
+    """Estimates initial camera poses and 3D points via parallax-aware incremental SfM."""
     n_cams = len(cam_obs)
     if n_cams < 2:
         raise ValueError("Need at least 2 viewpoints to reconstruct 3D light positions.")
 
-    best_pair = max(
-        ((i, j) for i in range(n_cams) for j in range(i + 1, n_cams)),
-        key=lambda p: len(set(cam_obs[p[0]]) & set(cam_obs[p[1]])),
-    )
-    i0, i1 = best_pair
-    shared = sorted(set(cam_obs[i0]) & set(cam_obs[i1]))
-    if len(shared) < 5:
-        raise ValueError(
-            f"Not enough shared lights ({len(shared)}) between viewpoints to initialize SfM."
-        )
+    best_score = -1.0
+    best_init = None
+    for i in range(n_cams):
+        for j in range(i + 1, n_cams):
+            shared = sorted(set(cam_obs[i]) & set(cam_obs[j]))
+            if len(shared) < 12:
+                continue
+            p0 = np.array([cam_obs[i][k] for k in shared], dtype=np.float64)
+            p1 = np.array([cam_obs[j][k] for k in shared], dtype=np.float64)
+            E, mask = cv2.findEssentialMat(
+                p0, p1, focal=1.0, pp=(0.0, 0.0), method=cv2.RANSAC, prob=0.999, threshold=0.01
+            )
+            if E is None or mask is None:
+                continue
+            inliers, R1, t1, _ = cv2.recoverPose(
+                E, p0, p1, focal=1.0, pp=(0.0, 0.0), mask=mask
+            )
+            if inliers < 10:
+                continue
+            P0 = np.hstack([np.eye(3, dtype=np.float64), np.zeros((3, 1), dtype=np.float64)])
+            P1 = np.hstack([R1, t1])
+            pts4d = cv2.triangulatePoints(P0, P1, p0.T, p1.T)
+            valid = np.abs(pts4d[3]) > 1e-8
+            if np.sum(valid) < 10:
+                continue
+            pts3 = (pts4d[:3, valid] / pts4d[3, valid]).T
+            c1 = (-R1.T @ t1).ravel()
+            v0 = pts3
+            v1 = pts3 - c1
+            z0 = v0[:, 2]
+            z1 = (R1 @ pts3.T + t1)[2]
+            front = (z0 > 1e-4) & (z1 > 1e-4)
+            if np.sum(front) < 10:
+                continue
+            cos_ang = np.sum(v0[front] * v1[front], axis=1) / (
+                np.linalg.norm(v0[front], axis=1) * np.linalg.norm(v1[front], axis=1) + 1e-9
+            )
+            med_ang_deg = float(np.rad2deg(np.median(np.arccos(np.clip(cos_ang, -1.0, 1.0)))))
+            if med_ang_deg < 8.0 or med_ang_deg > 120.0:
+                continue
+            score = int(np.sum(front)) * float(np.sin(np.deg2rad(min(med_ang_deg, 45.0))))
+            if score > best_score:
+                best_score = score
+                best_init = (i, j, R1, t1, shared)
 
-    p0 = np.array([cam_obs[i0][k] for k in shared], dtype=np.float64)
-    p1 = np.array([cam_obs[i1][k] for k in shared], dtype=np.float64)
-    E, mask = cv2.findEssentialMat(
-        p0, p1, focal=1.0, pp=(0.0, 0.0), method=cv2.RANSAC, prob=0.999, threshold=0.01
-    )
-    if E is None:
-        raise ValueError("Failed to compute Essential Matrix from initial viewpoint pair.")
-    _, R1, t1, _ = cv2.recoverPose(
-        E, p0, p1, focal=1.0, pp=(0.0, 0.0), mask=mask
-    )
+    if best_init is None:
+        # Fallback: pick pair with most shared points
+        i0, i1 = max(
+            ((i, j) for i in range(n_cams) for j in range(i + 1, n_cams)),
+            key=lambda p: len(set(cam_obs[p[0]]) & set(cam_obs[p[1]])),
+        )
+        shared = sorted(set(cam_obs[i0]) & set(cam_obs[i1]))
+        if len(shared) < 5:
+            raise ValueError(
+                f"Not enough shared lights ({len(shared)}) between viewpoints to initialize SfM."
+            )
+        p0 = np.array([cam_obs[i0][k] for k in shared], dtype=np.float64)
+        p1 = np.array([cam_obs[i1][k] for k in shared], dtype=np.float64)
+        E, mask = cv2.findEssentialMat(
+            p0, p1, focal=1.0, pp=(0.0, 0.0), method=cv2.RANSAC, prob=0.999, threshold=0.01
+        )
+        if E is None:
+            raise ValueError("Failed to compute Essential Matrix from initial viewpoint pair.")
+        _, R1, t1, _ = cv2.recoverPose(
+            E, p0, p1, focal=1.0, pp=(0.0, 0.0), mask=mask
+        )
+    else:
+        i0, i1, R1, t1, shared = best_init
 
     poses_cv = {
         i0: (np.eye(3, dtype=np.float64), np.zeros((3, 1), dtype=np.float64)),
         i1: (R1, t1),
     }
-    pts4d = cv2.triangulatePoints(
-        np.hstack(poses_cv[i0]), np.hstack(poses_cv[i1]), p0.T, p1.T
-    )
-    pts3d = {
-        k: (pts4d[:3, idx] / pts4d[3, idx])
-        for idx, k in enumerate(shared)
-        if abs(pts4d[3, idx]) > 1e-8
-    }
+    pts3d = {}
+    for k in shared:
+        p3, ok = _triangulate_valid(poses_cv[i0], poses_cv[i1], cam_obs[i0][k], cam_obs[i1][k])
+        if ok:
+            pts3d[k] = p3
 
     # Greedily register remaining cameras with the most 2D-3D correspondences
     remaining = set(range(n_cams)) - set(poses_cv.keys())
@@ -116,21 +178,32 @@ def _auto_initialize_sfm(cam_obs, num_lights):
             poses_cv[best_c] = (np.eye(3, dtype=np.float64), np.zeros((3, 1)))
         remaining.remove(best_c)
 
-        # Triangulate newly observable lights
+        # Triangulate newly observable lights using widest-baseline pair
         for lid in range(num_lights):
             if lid in pts3d:
                 continue
             views = [(c, cam_obs[c][lid]) for c in poses_cv if lid in cam_obs[c]]
             if len(views) >= 2:
-                (cA, uA), (cB, uB) = views[0], views[-1]
-                p4 = cv2.triangulatePoints(
-                    np.hstack(poses_cv[cA]),
-                    np.hstack(poses_cv[cB]),
-                    uA.reshape(2, 1),
-                    uB.reshape(2, 1),
-                )
-                if abs(p4[3, 0]) > 1e-8:
-                    pts3d[lid] = p4[:3, 0] / p4[3, 0]
+                # Pick pair with largest camera center separation
+                best_pair = None
+                best_dist = -1.0
+                for a_idx in range(len(views)):
+                    cA, _ = views[a_idx]
+                    RA, tA = poses_cv[cA]
+                    posA = (-RA.T @ tA).ravel()
+                    for b_idx in range(a_idx + 1, len(views)):
+                        cB, _ = views[b_idx]
+                        RB, tB = poses_cv[cB]
+                        posB = (-RB.T @ tB).ravel()
+                        d = float(np.linalg.norm(posA - posB))
+                        if d > best_dist:
+                            best_dist = d
+                            best_pair = (views[a_idx], views[b_idx])
+                if best_pair is not None:
+                    (cA, uA), (cB, uB) = best_pair
+                    p3, ok = _triangulate_valid(poses_cv[cA], poses_cv[cB], uA, uB)
+                    if ok:
+                        pts3d[lid] = p3
 
     # Convert OpenCV camera frame (+Z forward, +X right, +Y down)
     # to BundleAdjustment frame (+X forward, -Y right, -Z up)
@@ -257,6 +330,7 @@ def fun(
     point_indices,
     normalized_warped,
     expected_max_distance=0.15,
+    observed_pair_mask=None,
 ):
     """Compute residuals for camera parameters and 3-D coordinates."""
     camera_pos = params[: n_cameras * 6].reshape((n_cameras, 6))
@@ -266,6 +340,8 @@ def fun(
 
     point_distances = np.linalg.norm(points_3d[:-1, :] - points_3d[1:, :], axis=1)
     distance_residual = np.maximum(0.0, point_distances - expected_max_distance)
+    if observed_pair_mask is not None:
+        distance_residual = np.where(observed_pair_mask, distance_residual, 0.0)
 
     return np.concatenate([projection_residual, distance_residual])
 
@@ -391,8 +467,40 @@ def run_bundle_adjustment(
     n_cameras = camera_pos.shape[0]
     n_points = points_3d.shape[0]
 
+    # Any light with < 2 observations is under-constrained (cannot be triangulated).
+    # Exclude < 2-observation lights from BA and interpolate them along the wire afterward.
+    from collections import Counter
+
+    obs_counts = Counter(point_indices.tolist())
+    solvable_mask = np.array([obs_counts[i] >= 2 for i in range(n_points)], dtype=bool)
+    keep_obs = np.array([solvable_mask[pid] for pid in point_indices], dtype=bool)
+    if np.sum(keep_obs) < 10:
+        raise ValueError("Not enough lights observed in >= 2 viewpoints to solve SLAM.")
+
+    camera_indices = camera_indices[keep_obs]
+    point_indices = point_indices[keep_obs]
+    normalized_warped = normalized_warped[keep_obs]
+
+    # Fill any un-triangulated solvable lights from neighbors so none start at [0,0,0]
+    tri_mask = np.any(points_3d != 0.0, axis=1) & solvable_mask
+    if np.any(tri_mask):
+        tri_indices = np.where(tri_mask)[0]
+        for idx in np.where(solvable_mask & ~tri_mask)[0]:
+            pos = np.searchsorted(tri_indices, idx)
+            if pos == 0:
+                points_3d[idx] = points_3d[tri_indices[0]]
+            elif pos == len(tri_indices):
+                points_3d[idx] = points_3d[tri_indices[-1]]
+            else:
+                i0, i1 = tri_indices[pos - 1], tri_indices[pos]
+                alpha = (idx - i0) / float(i1 - i0)
+                points_3d[idx] = (1.0 - alpha) * points_3d[i0] + alpha * points_3d[i1]
+
     # Scale initial SfM reconstruction to metric units using known LED wire spacing
-    init_scale = _scale_by_led_spacing(points_3d, led_spacing)
+    observed_mask = solvable_mask.copy()
+    observed_pair_mask = observed_mask[:-1] & observed_mask[1:]
+
+    init_scale = _scale_by_led_spacing(points_3d, led_spacing, valid_mask=observed_mask)
     points_3d *= init_scale
     camera_pos[:, 3:] *= init_scale
     expected_max_distance = led_spacing * 1.5 if led_spacing and led_spacing > 0 else 0.15
@@ -407,20 +515,24 @@ def run_bundle_adjustment(
         point_indices,
         normalized_warped,
         expected_max_distance,
+        observed_pair_mask,
     )
     initial_cost = 0.5 * float(np.sum(init_res**2))
 
     A = bundle_adjustment_sparsity(n_cameras, n_points, camera_indices, point_indices)
     t0 = time.time()
-    res = least_squares(
+    # Pass 1: coarse f_scale (~70 px) to pull in cameras with rough initial poses
+    res1 = least_squares(
         fun,
         x0,
         jac_sparsity=A,
         verbose=0,
         x_scale="jac",
-        ftol=1e-4,
+        ftol=1e-3,
+        max_nfev=80,
         method="trf",
         loss="soft_l1",
+        f_scale=0.05,
         args=(
             n_cameras,
             n_points,
@@ -428,16 +540,92 @@ def run_bundle_adjustment(
             point_indices,
             normalized_warped,
             expected_max_distance,
+            observed_pair_mask,
         ),
     )
+    # Pass 2: fine f_scale (~7 px) to downweight mis-decoded / reflection outliers
+    res2 = least_squares(
+        fun,
+        res1.x,
+        jac_sparsity=A,
+        verbose=0,
+        x_scale="jac",
+        ftol=1e-4,
+        max_nfev=80,
+        method="trf",
+        loss="soft_l1",
+        f_scale=0.005,
+        args=(
+            n_cameras,
+            n_points,
+            camera_indices,
+            point_indices,
+            normalized_warped,
+            expected_max_distance,
+            observed_pair_mask,
+        ),
+    )
+
+    # Prune gross outlier observations (> max(40 px, 6 * median)) and polish
+    tmp_cam = res2.x[: n_cameras * 6].reshape((n_cameras, 6))
+    tmp_pts = res2.x[n_cameras * 6 :].reshape((n_points, 3))
+    tmp_err_px = (
+        np.linalg.norm(
+            project(tmp_pts[point_indices], tmp_cam[camera_indices]) - normalized_warped,
+            axis=1,
+        )
+        * focal_px
+    )
+    inlier_thresh = max(40.0, 6.0 * float(np.median(tmp_err_px)))
+    inlier_mask = tmp_err_px <= inlier_thresh
+
+    if np.sum(inlier_mask) >= 10 and not np.all(inlier_mask):
+        in_cam_idx = camera_indices[inlier_mask]
+        in_pt_idx = point_indices[inlier_mask]
+        in_norm = normalized_warped[inlier_mask]
+        in_obs_mask = np.zeros(n_points, dtype=bool)
+        in_obs_mask[np.unique(in_pt_idx)] = True
+        in_pair_mask = in_obs_mask[:-1] & in_obs_mask[1:]
+        A_in = bundle_adjustment_sparsity(n_cameras, n_points, in_cam_idx, in_pt_idx)
+        res = least_squares(
+            fun,
+            res2.x,
+            jac_sparsity=A_in,
+            verbose=0,
+            x_scale="jac",
+            ftol=1e-4,
+            max_nfev=80,
+            method="trf",
+            loss="soft_l1",
+            f_scale=0.005,
+            args=(
+                n_cameras,
+                n_points,
+                in_cam_idx,
+                in_pt_idx,
+                in_norm,
+                expected_max_distance,
+                in_pair_mask,
+            ),
+        )
+        eval_cam_idx, eval_pt_idx, eval_norm = in_cam_idx, in_pt_idx, in_norm
+        observed_mask = in_obs_mask
+    else:
+        res = res2
+        eval_cam_idx, eval_pt_idx, eval_norm = (
+            camera_indices,
+            point_indices,
+            normalized_warped,
+        )
+
     elapsed = time.time() - t0
 
     opt_camera_pos = res.x[: n_cameras * 6].reshape((n_cameras, 6))
     opt_points_raw = res.x[n_cameras * 6 :].reshape((n_points, 3))
 
     proj_err_norm = project(
-        opt_points_raw[point_indices], opt_camera_pos[camera_indices]
-    ) - normalized_warped
+        opt_points_raw[eval_pt_idx], opt_camera_pos[eval_cam_idx]
+    ) - eval_norm
     per_obs_norm = np.linalg.norm(proj_err_norm, axis=1)
     per_obs_px = per_obs_norm * focal_px
 
@@ -445,8 +633,6 @@ def run_bundle_adjustment(
     R_align = _alignment_rotation_from_cameras(opt_camera_pos)
     rotated_points = (R_align @ opt_points_raw.T).T
 
-    observed_mask = np.zeros(n_points, dtype=bool)
-    observed_mask[np.unique(point_indices)] = True
     final_scale = _scale_by_led_spacing(rotated_points, led_spacing, valid_mask=observed_mask)
     rotated_points *= final_scale
 
@@ -457,8 +643,22 @@ def run_bundle_adjustment(
         float(np.min(obs_pts[:, 2])),
     ])
     rotated_points -= offset
-    if not np.all(observed_mask):
-        rotated_points[~observed_mask] = 0.0
+
+    # Interpolate any unobserved/unsolvable lights along the wire between nearest solved neighbors
+    if not np.all(observed_mask) and np.any(observed_mask):
+        obs_indices = np.where(observed_mask)[0]
+        for idx in np.where(~observed_mask)[0]:
+            pos = np.searchsorted(obs_indices, idx)
+            if pos == 0:
+                rotated_points[idx] = rotated_points[obs_indices[0]]
+            elif pos == len(obs_indices):
+                rotated_points[idx] = rotated_points[obs_indices[-1]]
+            else:
+                i0, i1 = obs_indices[pos - 1], obs_indices[pos]
+                alpha = (idx - i0) / float(i1 - i0)
+                rotated_points[idx] = (1.0 - alpha) * rotated_points[i0] + alpha * rotated_points[i1]
+
+    unsolved_lights = [int(i) for i in np.where(~observed_mask)[0]]
 
     cameras_out = []
     for i, name in enumerate(ordered_names):
@@ -486,7 +686,8 @@ def run_bundle_adjustment(
         "max_reproj_px": float(np.max(per_obs_px)),
         "n_cameras": int(n_cameras),
         "n_observations": int(len(per_obs_px)),
-        "observed_lights": int(len(np.unique(point_indices))),
+        "observed_lights": int(np.sum(observed_mask)),
+        "unsolved_lights": unsolved_lights,
         "total_lights": int(n_points),
         "elapsed_sec": round(elapsed, 2),
     }

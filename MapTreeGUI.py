@@ -287,11 +287,12 @@ HTML_PAGE = """<!DOCTYPE html>
         <aside class="sidebar">
           <div class="card">
             <h3>Aiming Lights</h3>
-            <div style="display:flex; gap:8px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button id="lightsOnBtn" class="secondary" type="button">Lights On</button>
+              <button id="lightsUnsolvedBtn" class="secondary" type="button">Light Unsolved</button>
               <button id="lightsOffBtn" class="secondary" type="button">Lights Off</button>
             </div>
-            <div class="muted">Turn lights on to position the camera so the tree is in frame.</div>
+            <div id="aimStatus" class="muted">Turn lights on to position the camera so the tree is in frame.</div>
           </div>
 
           <div class="card">
@@ -337,6 +338,7 @@ HTML_PAGE = """<!DOCTYPE html>
           <div id="scoresCard" class="card" style="display:none;">
             <h3>Optimization Scores</h3>
             <div id="scoresGrid" class="scores-grid"></div>
+            <div id="unsolvedWarn" class="status-box status-warn" style="display:none;"></div>
           </div>
 
           <div id="renderCard" class="card" style="display:none;">
@@ -387,6 +389,21 @@ HTML_PAGE = """<!DOCTYPE html>
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ on: true, num_lights: parseInt(document.getElementById("numLightsInput").value, 10) }),
       });
+      document.getElementById("aimStatus").textContent = "All lights on for aiming.";
+    });
+    document.getElementById("lightsUnsolvedBtn").addEventListener("click", async () => {
+      const res = await fetch("/api/lights_unsolved", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sample_names: Array.from(selectedSamples),
+          num_lights: parseInt(document.getElementById("numLightsInput").value, 10),
+        }),
+      });
+      const data = await res.json();
+      document.getElementById("aimStatus").textContent = res.ok
+        ? `Lit ${data.count} unsolved lights (need >= 2 viewpoints).`
+        : (data.error || "Failed to light unsolved LEDs.");
     });
     document.getElementById("lightsOffBtn").addEventListener("click", async () => {
       await fetch("/api/lights", {
@@ -394,6 +411,7 @@ HTML_PAGE = """<!DOCTYPE html>
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ on: false }),
       });
+      document.getElementById("aimStatus").textContent = "Lights off.";
     });
 
     // Capture sequence with polling
@@ -633,6 +651,15 @@ HTML_PAGE = """<!DOCTYPE html>
       grid.innerHTML = items
         .map(([k, v]) => `<div class="score-item"><div class="k">${k}</div><div class="v">${v}</div></div>`)
         .join("");
+
+      const warn = document.getElementById("unsolvedWarn");
+      const unsolved = sc.unsolved_lights || [];
+      if (unsolved.length > 0) {
+        warn.style.display = "block";
+        warn.textContent = `Warning: ${unsolved.length} lights had < 2 viewpoints and were interpolated along the wire. Use "Light Unsolved" in Capture Viewpoints to aim at them.`;
+      } else {
+        warn.style.display = "none";
+      }
     }
 
     // Interactive 3D Canvas Renderer
@@ -959,6 +986,30 @@ class MapTreeState:
             else:
                 self.lights.set_all(0, 0, 0)
 
+    def light_unsolved(self, sample_names, num_lights: int):
+        from collections import Counter
+
+        with self.lock:
+            names = set(sample_names) if sample_names else None
+            data = ExtractSamples.load_data(self.raw_samples_dir, sample_names=names)
+            counts = Counter()
+            for _name, (_pose, frame_samples) in data.items():
+                seen_in_cam = set()
+                for s in frame_samples:
+                    ids = s.index()
+                    if len(ids) == 1 and 0 <= ids[0] < num_lights:
+                        seen_in_cam.add(ids[0])
+                for lid in seen_in_cam:
+                    counts[lid] += 1
+            unsolved = [i for i in range(num_lights) if counts[i] < 2]
+
+            self.lights.set_all(0, 0, 0, update=False)
+            for idx in unsolved:
+                if 0 <= idx < self.lights.num_lights:
+                    self.lights.set(idx, 255, 220, 150)
+            self.lights.update()
+            return unsolved
+
     def _next_sample_dir(self):
         sample_number = 0
         for folder in self.raw_samples_dir.iterdir():
@@ -1210,6 +1261,13 @@ def make_handler(state: MapTreeState):
                     num_lights = int(body.get("num_lights", state.default_num_lights))
                     state.set_aiming_lights(on, num_lights)
                     self._send_json({"ok": True, "on": on})
+
+                elif self.path == "/api/lights_unsolved":
+                    body = self._read_json()
+                    sample_names = body.get("sample_names", [])
+                    num_lights = int(body.get("num_lights", state.default_num_lights))
+                    unsolved = state.light_unsolved(sample_names, num_lights)
+                    self._send_json({"count": len(unsolved), "unsolved": unsolved})
 
                 elif self.path == "/api/capture_sequence":
                     body = self._read_json()
