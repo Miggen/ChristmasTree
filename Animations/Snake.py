@@ -1,4 +1,4 @@
-from collections import deque
+from collections import Counter, deque
 import random
 import numpy as np
 from scipy.spatial import distance
@@ -55,6 +55,8 @@ class Snake:
     def reset(self):
         self.light_control.set_all(*no_color)
         self.snake = []
+        self.visit_count = Counter()
+        self.steps_since_food = 0
         self.snake.append(self.get_new_idx())
         self.light_control.set(self.snake[0], *self.snake_color)
         self.create_food()
@@ -65,6 +67,8 @@ class Snake:
             self.reset()
             return
         self.food = idx
+        self.visit_count.clear()
+        self.steps_since_food = 0
         self.light_control.set(idx, *self.food_color)
 
     def get_new_idx(self):
@@ -128,13 +132,18 @@ class Snake:
             if reaches_tail or reach_cnt >= len(self.snake) + 2:
                 return bfs_step
 
-        # 2. Otherwise pick safe move that reaches tail and maximizes free space
+        # 2. Otherwise pick safe move that reaches tail, maximizes free space, and avoids loops
         best_nb = candidates[0]
-        best_score = (-1, -1, -1e9)
+        best_score = (-1, -1, -1e9, -1e9)
         for nb in candidates:
             next_blocked = set(self.snake[:-1]) | {nb}
             reach_cnt, reaches_tail = self._reachable_stats(nb, next_blocked, tail)
-            score = (1 if reaches_tail else 0, reach_cnt, -self.distances[nb, self.food])
+            score = (
+                1 if reaches_tail else 0,
+                reach_cnt,
+                -self.visit_count[nb],
+                -self.distances[nb, self.food],
+            )
             if score > best_score:
                 best_score = score
                 best_nb = nb
@@ -146,6 +155,7 @@ class Snake:
             self.reset()
             return
 
+        self.visit_count[next_idx] += 1
         self.snake.insert(0, next_idx)
         self.light_control.set(next_idx, *self.snake_color)
         if next_idx == self.food:
@@ -154,6 +164,10 @@ class Snake:
             outgoing_idx = self.snake.pop()
             if outgoing_idx != next_idx:
                 self.light_control.set(outgoing_idx, *no_color)
+            self.steps_since_food += 1
+            if self.steps_since_food > 120:
+                self.light_control.set(self.food, *no_color)
+                self.create_food()
 
     def step(self):
         self.move_snake()
