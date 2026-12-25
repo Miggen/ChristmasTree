@@ -129,10 +129,10 @@ class Snake:
             next_blocked = set(self.snake) if will_grow else set(self.snake[:-1])
             next_blocked.add(bfs_step)
             reach_cnt, reaches_tail = self._reachable_stats(bfs_step, next_blocked, tail)
-            if reaches_tail or reach_cnt >= len(self.snake) + 2:
+            if reaches_tail or reach_cnt >= len(self.snake) + 2 or self.steps_since_food > 30:
                 return bfs_step
 
-        # 2. Otherwise pick safe move that reaches tail, maximizes free space, and avoids loops
+        # 2. Try safe alternatives for a bit in case moving the tail opens a path
         best_nb = candidates[0]
         best_score = (-1, -1, -1e9, -1e9)
         for nb in candidates:
@@ -165,9 +165,6 @@ class Snake:
             if outgoing_idx != next_idx:
                 self.light_control.set(outgoing_idx, *no_color)
             self.steps_since_food += 1
-            if self.steps_since_food > 120:
-                self.light_control.set(self.food, *no_color)
-                self.create_food()
 
     def step(self):
         self.move_snake()
